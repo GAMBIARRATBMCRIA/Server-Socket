@@ -101,6 +101,7 @@ public class BuscaServidor {
                 // Aguarda resposta
                 DatagramPacket resposta = new DatagramPacket(buffer, buffer.length);
                 socket.receive(resposta);
+                
 
                 String mensagem = new String(resposta.getData(), 0, resposta.getLength(), "UTF-8").trim();
                 if (Config.TOKEN_SERVER.equals(mensagem)) {

@@ -13,8 +13,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+
 import java.security.MessageDigest;
 
 
@@ -44,70 +43,82 @@ public class receberArquivo extends Thread {
     }
 
     private void receberArquivo() {
-        System.out.println("Aguardandando Hash....");
-        String hashRecebido;
+        System.out.println("Aguardando Hash...");
         File arquivo = new File(instancias.getCamnhoGravacao());
         BufferedOutputStream bufferedOutputStream = null;
         try {
-            hashRecebido = instancias.getIn().readLine();
-            if (hashRecebido.contains("hash:")) {
-                hashRecebido = hashRecebido.replaceAll("hash:", "");
-                System.out.println("hash recebido:" + hashRecebido);
-
-                InputStream inputStream = instancias.getSocket().getInputStream();
-                
-                instancias.getOut().println("Guardando no caminho: " + instancias.getCamnhoGravacao());
-                
-                FileOutputStream fileOutputStream = new FileOutputStream(arquivo);
-                bufferedOutputStream = new BufferedOutputStream(fileOutputStream);
-
-                byte[] buffer = new byte[1024];
-                int bytesRead;
-                long totalBytesRead = 0;
-                System.out.println("aguardando arquivo");
-                boolean fim = false;
-
-                while (fim == false) {
-                    bytesRead = inputStream.read(buffer);
-
-                    if (bytesRead < 1024) {
-                        fim = true;
-                        instancias.getOut().println("Fim da recepção de aquivos. Aguadando validar...");
-                    }
-                    System.out.println(bytesRead);
-                    bufferedOutputStream.write(buffer, 0, bytesRead);
-                }
-
-                bufferedOutputStream.flush();
-                bufferedOutputStream.close();
-
-                System.out.println("Arquivo recebido com sucesso. Validando arquivo. Total de bytes recebidos: " + totalBytesRead);
-                if (hashRecebido.equalsIgnoreCase(calcularHashArquivo(instancias.getCamnhoGravacao()))) {
-                    instancias.getOut().println("Arquivo recebido com sucesso");
-                } else {
-                    instancias.getOut().println("cancelar_envio_arquivo");
-                    instancias.getOut().println("Arquivo corrompido");
-                }
+            String linhaHash = instancias.getIn().readLine();
+            if (linhaHash == null || !linhaHash.contains("hash:")) {
+                instancias.getOut().println("cancelar_envio_arquivo");
                 instancias.setTipodado("tipodadotexto");
+                return;
             }
+
+            // Formato: "hash:<sha256>:size:<bytes>" (novo) ou "hash:<sha256>" (legado)
+            String semPrefixo = linhaHash.replaceFirst("hash:", "");
+            String[] partes = semPrefixo.split(":size:");
+            String hashEsperado = partes[0].trim();
+            long fileSize = (partes.length > 1) ? Long.parseLong(partes[1].trim()) : -1L;
+
+            System.out.println("Hash esperado: " + hashEsperado + " | Tamanho: " + fileSize + " bytes");
+
+            // Garante que o diretório pai existe (ex: atualizacao\lib\)
+            if (arquivo.getParentFile() != null) {
+                arquivo.getParentFile().mkdirs();
+            }
+
+            InputStream inputStream = instancias.getSocket().getInputStream();
+            instancias.getOut().println("Guardando em: " + instancias.getCamnhoGravacao());
+
+            bufferedOutputStream = new BufferedOutputStream(new FileOutputStream(arquivo));
+            byte[] buffer = new byte[4096];
+            int bytesRead;
+            long totalBytesRead = 0;
+
+            if (fileSize > 0) {
+                // Leitura exata: evita truncar no meio do stream TCP
+                long restante = fileSize;
+                while (restante > 0) {
+                    int aLer = (int) Math.min(buffer.length, restante);
+                    bytesRead = inputStream.read(buffer, 0, aLer);
+                    if (bytesRead == -1) break;
+                    bufferedOutputStream.write(buffer, 0, bytesRead);
+                    totalBytesRead += bytesRead;
+                    restante -= bytesRead;
+                }
+            } else {
+                // Fallback legado: termina quando TCP entrega menos que o buffer
+                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                    bufferedOutputStream.write(buffer, 0, bytesRead);
+                    totalBytesRead += bytesRead;
+                    if (bytesRead < buffer.length) break;
+                }
+            }
+
+            bufferedOutputStream.flush();
+            bufferedOutputStream.close();
+            bufferedOutputStream = null;
+
+            System.out.println("Recebido: " + totalBytesRead + " bytes. Validando SHA-256...");
+
+            if (hashEsperado.equalsIgnoreCase(calcularHashArquivo(instancias.getCamnhoGravacao()))) {
+                instancias.getOut().println("Arquivo recebido com sucesso");
+            } else {
+                arquivo.delete();
+                instancias.getOut().println("cancelar_envio_arquivo");
+                instancias.getOut().println("Arquivo corrompido — hash não confere");
+            }
+            instancias.setTipodado("tipodadotexto");
 
         } catch (Exception e) {
-            //arquivo = new File(instancias.getCamnhoGravacao());
-            System.out.println("apagando arquivo");
-            try {
-                bufferedOutputStream.close();
-            } catch (IOException ex) {
-                System.out.println("erro ao fechar buffer após erro de gravação:" + ex.getMessage());
+            System.out.println("Erro ao receber arquivo: " + e.getMessage());
+            if (bufferedOutputStream != null) {
+                try { bufferedOutputStream.close(); } catch (IOException ex) { /* ignorar */ }
             }
-//            while (!arquivo.delete()) {
-//                System.out.println("tentando remover:"+instancias.getCamnhoGravacao());
-//            }
-
-            System.out.println("enviando cancelamento");
+            if (arquivo.exists()) arquivo.delete();
             instancias.getOut().println("cancelar_envio_arquivo");
+            instancias.getOut().println("Erro: " + e.getMessage());
             instancias.setTipodado("tipodadotexto");
-            System.out.println("Erro ao receber o arquivo: " + e.getMessage());
-            instancias.getOut().println("Erro ao receber o arquivo: " + e.getMessage());
         }
     }
 

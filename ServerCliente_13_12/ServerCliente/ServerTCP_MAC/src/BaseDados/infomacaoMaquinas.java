@@ -17,7 +17,6 @@ public class infomacaoMaquinas{
     private String bancada;
     private String posicao;
     private String tombo;
-   // private Thread threadCliente;
 
     public String getMacAddres() {
         return macAddres;

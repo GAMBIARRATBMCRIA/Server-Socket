@@ -33,6 +33,59 @@ public class GerenciadorArquivos {
     }
 
     /**
+     * Resolve a pasta de armazenamento da estação a partir do MAC.
+     * Utiliza o {@link MapeamentoBancadas} para nomear a pasta amigavelmente (ex: "B03_PC01_10-1F-74-40-F6-59").
+     * Se houver pasta legada (apenas MAC) ou alteração de bancada no base.txt, realiza a migração/renomeação automática.
+     *
+     * @param mac endereço MAC da estação
+     * @return {@link Path} absoluto da pasta da estação
+     */
+    public Path obterPastaEstacao(String mac) {
+        String nomePasta = MapeamentoBancadas.obterNomePasta(mac);
+        Path pastaEstacao = pastaBase.resolve(nomePasta).normalize();
+        Path pastaLegada = pastaBase.resolve(mac).normalize();
+
+        // Se a pasta com nome mapeado ainda não existir, verifica se há pasta anterior para migrar
+        if (!Files.exists(pastaEstacao)) {
+            // 1. Tentar pasta legada direta (apenas MAC)
+            if (!nomePasta.equals(mac) && Files.exists(pastaLegada)) {
+                try {
+                    Files.move(pastaLegada, pastaEstacao, StandardCopyOption.ATOMIC_MOVE);
+                    System.out.println("[ARQUIVO] Pasta legada migrada com sucesso: " + pastaLegada.getFileName() + " -> " + pastaEstacao.getFileName());
+                } catch (Exception e) {
+                    try {
+                        Files.move(pastaLegada, pastaEstacao);
+                        System.out.println("[ARQUIVO] Pasta legada migrada com sucesso (fallback): " + pastaLegada.getFileName() + " -> " + pastaEstacao.getFileName());
+                    } catch (Exception e2) {
+                        System.err.println("[ARQUIVO] Falha ao migrar pasta legada: " + e2.getMessage());
+                    }
+                }
+            } else {
+                // 2. Se a bancada/posição mudou no base.txt (ex: B01_PC01 -> B01_PC02), verificar se já existe outra pasta com este MAC
+                try (DirectoryStream<Path> stream = Files.newDirectoryStream(pastaBase, "*" + mac + "*")) {
+                    for (Path antiga : stream) {
+                        if (Files.isDirectory(antiga) && !antiga.equals(pastaEstacao)) {
+                            try {
+                                Files.move(antiga, pastaEstacao, StandardCopyOption.ATOMIC_MOVE);
+                                System.out.println("[ARQUIVO] Pasta renomeada após alteração no base.txt: " + antiga.getFileName() + " -> " + pastaEstacao.getFileName());
+                                break;
+                            } catch (Exception e) {
+                                try {
+                                    Files.move(antiga, pastaEstacao);
+                                    System.out.println("[ARQUIVO] Pasta renomeada após alteração no base.txt: " + antiga.getFileName() + " -> " + pastaEstacao.getFileName());
+                                    break;
+                                } catch (Exception ignored) {}
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+
+        return pastaEstacao;
+    }
+
+    /**
      * Recebe e salva um arquivo enviado pelo cliente.
      *
      * @param mac             endereço MAC da estação (usado como subdiretório)
@@ -60,7 +113,8 @@ public class GerenciadorArquivos {
             String caminhoOS = caminhoSanitizado.replace('/', File.separatorChar);
 
             // 3. Resolver destino final e arquivo temporário
-            Path destino = pastaBase.resolve(mac).resolve(caminhoOS).normalize();
+            Path pastaEstacao = obterPastaEstacao(mac);
+            Path destino = pastaEstacao.resolve(caminhoOS).normalize();
             Path temp    = Paths.get(destino + ".tmp");
 
             // Verificação de segurança extra: destino deve continuar dentro de pastaBase
@@ -147,7 +201,8 @@ public class GerenciadorArquivos {
         }
 
         String caminhoOS = caminhoSanitizado.replace('/', File.separatorChar);
-        Path destino = pastaBase.resolve(mac).resolve(caminhoOS).normalize();
+        Path pastaEstacao = obterPastaEstacao(mac);
+        Path destino = pastaEstacao.resolve(caminhoOS).normalize();
 
         if (!destino.startsWith(pastaBase)) {
             System.err.println("[ARQUIVO] Destino de deleção fora da pasta base: " + destino);

@@ -22,18 +22,22 @@ public class ManipuladorCliente implements Runnable {
     private final Socket socket;
     private final RegistroSincronizacao registro;
     private final GerenciadorArquivos gerenciador;
+    private final ServidorSinc servidor;
 
     public ManipuladorCliente(Socket socket,
                               RegistroSincronizacao registro,
-                              GerenciadorArquivos gerenciador) {
+                              GerenciadorArquivos gerenciador,
+                              ServidorSinc servidor) {
         this.socket = socket;
         this.registro = registro;
         this.gerenciador = gerenciador;
+        this.servidor = servidor;
     }
 
     @Override
     public void run() {
         String mac = "DESCONHECIDO";
+        servidor.clienteConectado();
         try {
             socket.setKeepAlive(true);
             // Timeout inicial (fases de handshake e reconciliação):
@@ -65,6 +69,7 @@ public class ManipuladorCliente implements Runnable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
+            servidor.clienteDesconectado();
             fecharSocket();
         }
     }
@@ -79,13 +84,17 @@ public class ManipuladorCliente implements Runnable {
             saida.println("SINC_REJECT:protocolo_invalido");
             return null;
         }
-        String[] partes = linha.substring("SINC_HELLO:".length()).split(":", 2);
-        if (partes.length != 2) {
+        // Separa no ÚLTIMO ':' para suportar MACs com ':' como separador
+        // ex: "SINC_HELLO:D8:D3:85:D7:BF:03:1" → mac="D8:D3:85:D7:BF:03", versao="1"
+        // ex: "SINC_HELLO:D8-D3-85-D7-BF-03:1" → mac="D8-D3-85-D7-BF-03", versao="1"
+        String corpo = linha.substring("SINC_HELLO:".length());
+        int ultimoDoisPontos = corpo.lastIndexOf(':');
+        if (ultimoDoisPontos < 0) {
             saida.println("SINC_REJECT:formato_invalido");
             return null;
         }
-        String mac = partes[0].trim();
-        String versao = partes[1].trim();
+        String mac    = MapeamentoBancadas.normalizarMac(corpo.substring(0, ultimoDoisPontos));
+        String versao = corpo.substring(ultimoDoisPontos + 1).trim();
 
         if (!Config.VERSAO_PROTOCOLO.equals(versao)) {
             saida.println("SINC_REJECT:versao_incompativel");
@@ -94,7 +103,9 @@ public class ManipuladorCliente implements Runnable {
         }
 
         saida.println("SINC_OK");
-        System.out.println("[HANDLER:" + mac + "] Conectado de " + socket.getInetAddress().getHostAddress());
+        String nomeEstacao = MapeamentoBancadas.obterNomePasta(mac);
+        System.out.println("[HANDLER:" + mac + "] Conectado de " + socket.getInetAddress().getHostAddress()
+                + " [" + nomeEstacao + "]");
         return mac;
     }
 

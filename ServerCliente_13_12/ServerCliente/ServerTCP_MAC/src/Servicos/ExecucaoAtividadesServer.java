@@ -52,7 +52,22 @@ public class ExecucaoAtividadesServer {
 
     public synchronized Boolean escreverTxtBase(String Mac, String bancada, String posicao, String tombo, String setor) {
         List<String> linhas = lerTxt(configs.configuracao.localBase);
-        linhas.add(Mac + "|" + bancada + "|" + posicao + "|" + setor + "|" + tombo);
+        String novaLinha = Mac + "|" + bancada + "|" + posicao + "|" + setor + "|" + tombo;
+
+        // Insere antes do marcador de fim da seção de máquinas (se existir)
+        int indiceInsercao = -1;
+        for (int i = 0; i < linhas.size(); i++) {
+            if (linhas.get(i).equalsIgnoreCase("--FIM-BASE-MAQUINAS--")) {
+                indiceInsercao = i;
+                break;
+            }
+        }
+        if (indiceInsercao >= 0) {
+            linhas.add(indiceInsercao, novaLinha);
+        } else {
+            linhas.add(novaLinha); // compatibilidade com formato sem seções
+        }
+
         try {
             Path caminho = Paths.get(configs.configuracao.localBase);
             Files.write(caminho, linhas, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
@@ -89,16 +104,14 @@ public class ExecucaoAtividadesServer {
 
     Boolean desconectarTodosClientes() {
         Boolean desconectados = false;
-        Boolean closed = false;
-        int tamanho = Instancias.getControlebaseIntancia().getClistesConectadosLista().size();
+        ArrayList<ComunicacaoClienteServer> listaSnapshot = Instancias.getControlebaseIntancia().getClistesConectadosLista();
 
-        for (int i = 0; i < tamanho; i++) {
-            closed = Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).desconectarCliente(2);
+        for (int i = 0; i < listaSnapshot.size(); i++) {
+            listaSnapshot.get(i).desconectarCliente(2);
         }
 
-        if (closed == true) {
-            Instancias.getControlebaseIntancia().getClistesConectadosLista().clear();
-        }
+        Instancias.getControlebaseIntancia().clienteListaInstaciar();
+        Instancias.getCarregarTableInstacia().tabelaConectados();
 
         if (Instancias.getControlebaseIntancia().getClistesConectadosLista().size() > 0) {
             ExecucaoAtividadesTela.publicarAvido("Ainda existe coneções ativas");
@@ -189,6 +202,7 @@ public class ExecucaoAtividadesServer {
 
         try {
             String hash = calcularHashArquivo(caminho);
+            long fileSize = new java.io.File(caminho).length();
 
             if (receptor.equalsIgnoreCase("grupo")) {
                 for (int i = 0; i < Instancias.getControlebaseIntancia().getClistesConectadosLista().size(); i++) {
@@ -199,7 +213,7 @@ public class ExecucaoAtividadesServer {
                             ExecucaoAtividadesTela.publicarAvido("Enviando arquivo para:" + receptor);
 
                             Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("tipodadoarquivo:" + nomeArquivo);
-                            Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("hash:" + hash);
+                            Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("hash:" + hash + ":size:" + fileSize);
                             Thread.sleep(100);
 
                             Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarArquivo(caminho);
@@ -221,7 +235,7 @@ public class ExecucaoAtividadesServer {
                             ExecucaoAtividadesTela.publicarAvido("Enviando arquivo para:" + receptor);
 
                             Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("tipodadoarquivo:" + nomeArquivo);
-                            Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("hash:" + hash);
+                            Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("hash:" + hash + ":size:" + fileSize);
 
                             Thread.sleep(100);
 
@@ -243,7 +257,7 @@ public class ExecucaoAtividadesServer {
                             ExecucaoAtividadesTela.publicarAvido("Enviando arquivo para:" + receptor);
 
                             Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("tipodadoarquivo:" + nomeArquivo);
-                            Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("hash:" + hash);
+                            Instancias.getControlebaseIntancia().getClistesConectadosLista().get(i).enviarMensagemSimples("hash:" + hash + ":size:" + fileSize);
 
                             Thread.sleep(100);
 
@@ -268,6 +282,46 @@ public class ExecucaoAtividadesServer {
     }
     
    
+
+    /** Reescreve apenas a seção --CONTROLE-ATALIZACAO-- no base.txt, preservando máquinas. */
+    public synchronized void salvarControleAtualizacao(String versao, String pasta, List<String> macs) {
+        List<String> linhas = lerTxt(configs.configuracao.localBase);
+
+        int inicioIdx = -1, fimIdx = -1;
+        for (int i = 0; i < linhas.size(); i++) {
+            if (linhas.get(i).equalsIgnoreCase("--INICIO-CONTROLE-ATALIZACAO--")) inicioIdx = i;
+            if (linhas.get(i).equalsIgnoreCase("--FIM-CONTROLE-ATALIZACAO--"))   { fimIdx = i; break; }
+        }
+
+        List<String> novaSecao = new ArrayList<>();
+        novaSecao.add("--INICIO-CONTROLE-ATALIZACAO--");
+        novaSecao.add("versao_alvo=" + versao);
+        novaSecao.add("pasta_atualizacoes=" + pasta);
+        StringBuilder sb = new StringBuilder("|");
+        for (int i = 0; i < macs.size(); i++) {
+            sb.append(macs.get(i));
+            if (i < macs.size() - 1) sb.append(",");
+        }
+        sb.append("|");
+        novaSecao.add("alvos_mac=" + sb.toString());
+        novaSecao.add("--FIM-CONTROLE-ATALIZACAO--");
+
+        if (inicioIdx >= 0 && fimIdx >= 0) {
+            for (int i = fimIdx; i >= inicioIdx; i--) linhas.remove(i);
+            linhas.addAll(inicioIdx, novaSecao);
+        } else {
+            linhas.add("");
+            linhas.addAll(novaSecao);
+        }
+
+        try {
+            Path caminho = Paths.get(configs.configuracao.localBase);
+            Files.write(caminho, linhas, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            System.out.println("[ExecucaoAtividadesServer] Controle de atualização salvo: versao=" + versao + ", macs=" + macs.size());
+        } catch (Exception e) {
+            System.err.println("Erro ao salvar controle de atualização: " + e.getMessage());
+        }
+    }
 
     public String calcularHashArquivo(String caminhoArquivo) throws Exception {
 

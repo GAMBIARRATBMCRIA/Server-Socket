@@ -146,8 +146,9 @@ public class CarregarTable {
      * ConcurrentModificationException e salto de elementos.
      */
     public synchronized Boolean removerClienteConexaoTable(String mac) {
-        boolean removido = Instancias.getControlebaseIntancia().removerCliente(mac);
-        ExecucaoAtividadesTela.removerTabPanne(mac);
+        if (!Instancias.getControlebaseIntancia().existeCliente(mac)) {
+            ExecucaoAtividadesTela.removerTabPanne(mac);
+        }
         tabelaConectados();
         return true; // sempre retorna true (tabela já foi atualizada)
     }

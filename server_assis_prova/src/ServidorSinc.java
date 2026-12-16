@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Núcleo do servidor de sincronização.
@@ -25,10 +26,16 @@ public class ServidorSinc {
     private DatagramSocket serverSocketUDP;
 
     private final ExecutorService poolClientes = Executors.newCachedThreadPool();
+    private final AtomicInteger clientesConectados = new AtomicInteger(0);
 
     private volatile boolean rodando = false;
 
+    public int getClientesConectados() { return clientesConectados.get(); }
+    public void clienteConectado()     { clientesConectados.incrementAndGet(); }
+    public void clienteDesconectado()  { clientesConectados.decrementAndGet(); }
+
     public ServidorSinc() throws IOException {
+        MapeamentoBancadas.recarregar();
         this.registro   = new RegistroSincronizacao(Config.ARQUIVO_REGISTRO);
         this.gerenciador = new GerenciadorArquivos(Config.PASTA_ARMAZENAMENTO);
     }
@@ -71,7 +78,7 @@ public class ServidorSinc {
                 System.out.println("[SERVER] Nova conexão: "
                         + clienteSocket.getInetAddress().getHostAddress());
                 poolClientes.submit(
-                        new ManipuladorCliente(clienteSocket, registro, gerenciador));
+                        new ManipuladorCliente(clienteSocket, registro, gerenciador, this));
             } catch (IOException e) {
                 if (rodando) {
                     System.err.println("[SERVER] Erro ao aceitar conexão: " + e.getMessage());
@@ -110,6 +117,9 @@ public class ServidorSinc {
     private void exibirBanner() {
         try {
             String ip = InetAddress.getLocalHost().getHostAddress();
+            String baseExibicao = Config.CAMINHO_BASE_TXT.length() > 31
+                    ? "..." + Config.CAMINHO_BASE_TXT.substring(Config.CAMINHO_BASE_TXT.length() - 28)
+                    : Config.CAMINHO_BASE_TXT;
             System.out.println("╔══════════════════════════════════════════════╗");
             System.out.println("║      Servidor Assistente de Prova — SINC     ║");
             System.out.println("╠══════════════════════════════════════════════╣");
@@ -117,6 +127,7 @@ public class ServidorSinc {
             System.out.printf( "║  Porta TCP : %-31d║%n", Config.PORTA_TCP);
             System.out.printf( "║  Porta UDP : %-31d║%n", Config.PORTA_UDP_DESCOBERTA);
             System.out.printf( "║  Armazenam.: %-31s║%n", Config.PASTA_ARMAZENAMENTO);
+            System.out.printf( "║  Base TXT  : %-31s║%n", baseExibicao);
             System.out.println("╚══════════════════════════════════════════════╝");
         } catch (Exception e) {
             System.out.println("[SERVER] Servidor iniciado.");

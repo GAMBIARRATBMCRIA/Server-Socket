@@ -16,8 +16,8 @@ import java.net.Socket;
 import java.util.ArrayList;
 
 import javax.swing.JProgressBar;
-
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 
 public class ComunicacaoClienteServer extends Thread {
 
@@ -69,9 +69,17 @@ public class ComunicacaoClienteServer extends Thread {
                 ExecucaoAtividadesTela.publicarAvido("Cliente não cadatrado!");
             }
 
+            if (this.infoCliente == null) {
+                return;
+            }
+
             this.infoCliente.setReceberComando(true);
-            infoCliente.setTextoArea(new JTextArea());
-            infoCliente.setBarraProgresso(new JProgressBar(0, 100));
+            if (infoCliente.getTextoArea() == null) {
+                infoCliente.setTextoArea(new JTextArea());
+            }
+            if (infoCliente.getBarraProgresso() == null) {
+                infoCliente.setBarraProgresso(new JProgressBar(0, 100));
+            }
 
             Instancias.getControlebaseIntancia().adicionarCliente(
                     infoCliente.getMacAddres(), this);
@@ -86,11 +94,23 @@ public class ComunicacaoClienteServer extends Thread {
                     continue;
                 }
 
-                infoCliente.getTextoArea().append(linha + "\n");
+                final JTextArea areaSaida = infoCliente.getTextoArea();
+                final String textoLinha = linha + "\n";
+                if (areaSaida != null) {
+                    SwingUtilities.invokeLater(() -> {
+                        areaSaida.append(textoLinha);
+                        areaSaida.setCaretPosition(areaSaida.getDocument().getLength());
+                    });
+                }
 //                System.out.println("recebido do cliente:" + linha);
 
                 if (linha.startsWith("iniservice:")) {
                     carregarService(linha);
+                }
+
+                if (linha.startsWith("updaterequest:")) {
+                    System.out.println("[Update] Cliente solicitou atualização: " + this.infoCliente.getMacAddres());
+                    iniciarAtualizacaoAutomatica();
                 }
 
                 if (linha.contains("caminho de armazenenamento alterado para:") || linha.contains("Arquivo recebido com sucesso") || linha.contains("cancelar_envio_arquivo")) {
@@ -102,7 +122,6 @@ public class ComunicacaoClienteServer extends Thread {
 
         } catch (Exception ex) {
             System.out.println("Erro no cliente1:" + ex.getMessage());
-            desconectarCliente(1);
             try {
 
                 this.interrupt();
@@ -111,6 +130,8 @@ public class ComunicacaoClienteServer extends Thread {
             } catch (Exception ex1) {
                 ExecucaoAtividadesTela.publicarAvido("Erro (ComunicacaoClienteServer):" + ex1.getMessage());
             }
+        } finally {
+            desconectarCliente(1);
         }
     }
 
@@ -149,12 +170,19 @@ public class ComunicacaoClienteServer extends Thread {
             ExecucaoAtividadesTela.publicarAvido("Erro na validação:" + ex.getMessage());
         }
 
-        if (versaoCliente.equalsIgnoreCase(configs.configuracao.currentVersionClient)) {
+        String versaoAlvo = Instancias.getControlebaseIntancia().getControleAtualizacao().versaoAlvo;
+        String versaoReferencia = versaoAlvo.isEmpty() ? configs.configuracao.currentVersionClient : versaoAlvo;
+
+        if (versaoCliente.equalsIgnoreCase(versaoReferencia)) {
             this.infoCliente.setStatusCliente("Ativo/Atualizado");
         } else {
             this.infoCliente.setStatusCliente("Ativo/Desatualizado");
-            System.out.println("Cliente desatualizado detectado. Iniciando Auto-Update para: " + this.infoCliente.getIpAddress());
-            iniciarAtualizacaoAutomatica();
+            if (Instancias.getControlebaseIntancia().isMacElegivelParaAtualizacao(this.infoCliente.getMacAddres())) {
+                System.out.println("Cliente elegível para atualização: " + this.infoCliente.getMacAddres());
+                iniciarAtualizacaoAutomatica();
+            } else {
+                System.out.println("Cliente desatualizado, MAC não elegível para rollout: " + this.infoCliente.getMacAddres());
+            }
         }
 
         return validado;
@@ -181,21 +209,24 @@ public class ComunicacaoClienteServer extends Thread {
     public void iniciarAtualizacaoAutomatica() {
         new Thread(() -> {
             try {
-                File pastaAtualizacoes = new File("C:\\SINC_DRIVER\\Atualizacoes");
+                String caminhoPasta = Instancias.getControlebaseIntancia().getPastaAtualizacoes();
+                File pastaAtualizacoes = new File(caminhoPasta);
                 if (!pastaAtualizacoes.exists() || !pastaAtualizacoes.isDirectory()) {
-                    System.out.println("Pasta de atualizacoes nao encontrada no Servidor.");
+                    System.out.println("Pasta de atualizacoes nao encontrada no Servidor: " + caminhoPasta);
                     return;
                 }
 
-                File[] arquivos = pastaAtualizacoes.listFiles();
-                if (arquivos == null || arquivos.length == 0) {
-                    System.out.println("Nenhum arquivo na pasta de atualizacoes.");
+                java.util.List<String[]> arquivos = new java.util.ArrayList<>();
+                coletarArquivosRecursivos(pastaAtualizacoes, pastaAtualizacoes, arquivos);
+                if (arquivos.isEmpty()) {
+                    System.out.println("Nenhum arquivo na pasta de atualizacoes: " + caminhoPasta);
                     return;
                 }
 
                 this.respostaClienteAtualizacao = null;
-                enviarMensagemSimples("altcaminho://att");
-                
+                // "//att//" corresponde ao que o cliente verifica em ModuloSistema (startsWith("//att//"))
+                enviarMensagemSimples("altcaminho://att//");
+
                 int timeout = 0;
                 while (this.respostaClienteAtualizacao == null && timeout < 100) { // 10s max
                     Thread.sleep(100);
@@ -207,29 +238,32 @@ public class ComunicacaoClienteServer extends Thread {
                     return;
                 }
 
-                for (File file : arquivos) {
-                    if (file.isFile()) {
-                        System.out.println("Enviando arquivo de atualizacao: " + file.getName());
-                        String hash = calcularHashArquivoServidor(file.getAbsolutePath());
+                for (String[] par : arquivos) {
+                    String caminhoAbsoluto = par[0];
+                    String caminhoRelativo = par[1]; // ex: "Cliente.exe" ou "lib\modulo.jar"
+                    java.io.File file = new java.io.File(caminhoAbsoluto);
 
-                        this.respostaClienteAtualizacao = null;
-                        enviarMensagemSimples("tipodadoarquivo:" + file.getName());
-                        Thread.sleep(200);
-                        enviarMensagemSimples("hash:" + hash);
-                        Thread.sleep(200);
-                        
-                        enviarArquivo(file.getAbsolutePath());
-                        
-                        timeout = 0;
-                        while (this.respostaClienteAtualizacao == null && timeout < 600) { // 60s max
-                            Thread.sleep(100);
-                            timeout++;
-                        }
+                    System.out.println("Enviando arquivo de atualizacao: " + caminhoRelativo);
+                    String hash = calcularHashArquivoServidor(caminhoAbsoluto);
 
-                        if (this.respostaClienteAtualizacao == null || !this.respostaClienteAtualizacao.contains("Arquivo recebido com sucesso")) {
-                            System.out.println("Falha no envio ou arquivo corrompido: " + file.getName());
-                            System.out.println("Falha no envio ou arquivo corrompido: " + file.getName());
-                        }
+                    this.respostaClienteAtualizacao = null;
+                    // caminhoRelativo preserva subdiretorios; o cliente chama mkdirs() antes de gravar
+                    enviarMensagemSimples("tipodadoarquivo:" + caminhoRelativo);
+                    Thread.sleep(200);
+                    // ":size:<N>" permite o cliente ler exatamente N bytes sem depender de bytesRead < 1024
+                    enviarMensagemSimples("hash:" + hash + ":size:" + file.length());
+                    Thread.sleep(200);
+
+                    enviarArquivo(caminhoAbsoluto);
+
+                    timeout = 0;
+                    while (this.respostaClienteAtualizacao == null && timeout < 600) { // 60s max
+                        Thread.sleep(100);
+                        timeout++;
+                    }
+
+                    if (this.respostaClienteAtualizacao == null || !this.respostaClienteAtualizacao.contains("Arquivo recebido com sucesso")) {
+                        System.out.println("Falha no envio ou arquivo corrompido: " + caminhoRelativo);
                     }
                 }
 
@@ -240,6 +274,22 @@ public class ComunicacaoClienteServer extends Thread {
                 System.out.println("Erro na automacao de update: " + e.getMessage());
             }
         }).start();
+    }
+
+    /** Coleta recursivamente todos os arquivos de {@code dir}, armazenando pares
+     *  {caminhoAbsoluto, caminhoRelativo} em {@code resultado}. O caminho relativo
+     *  é calculado a partir de {@code raiz}, ex: "lib\modulo.jar". */
+    private void coletarArquivosRecursivos(java.io.File dir, java.io.File raiz, java.util.List<String[]> resultado) {
+        java.io.File[] conteudo = dir.listFiles();
+        if (conteudo == null) return;
+        for (java.io.File item : conteudo) {
+            if (item.isDirectory()) {
+                coletarArquivosRecursivos(item, raiz, resultado);
+            } else if (item.isFile()) {
+                String relativo = item.getAbsolutePath().substring(raiz.getAbsolutePath().length() + 1);
+                resultado.add(new String[]{item.getAbsolutePath(), relativo});
+            }
+        }
     }
 
     public Boolean enviarMensagemPesada(String mensagem) {
@@ -270,8 +320,11 @@ public class ComunicacaoClienteServer extends Thread {
 
         infomacaoMaquinas inf = Servicos.Instancias.getExecucaoAtividadesInstacia().procuraClientes(mac);
 
-        //System.out.println("inf:" + inf);
-        infoCliente = new ClientesConectados();
+        // Reutiliza a instância existente para não perder textoArea, barraProgresso,
+        // receberComando, statusCliente e painelVideo durante atualizações do banco.
+        if (this.infoCliente == null) {
+            this.infoCliente = new ClientesConectados();
+        }
 
         if (inf != null) {
             System.out.println("Bancada:" + inf.getBancada());
@@ -290,8 +343,8 @@ public class ComunicacaoClienteServer extends Thread {
             infoCliente.setSetor(inf.getSetor());
             infoCliente.setTombo(inf.getTombo());
             infoCliente.setThreandCliente(this);
-            
-            infoCliente.setIpAddress(this.clienteSocket.getInetAddress().getHostAddress().toString());
+
+            infoCliente.setIpAddress(this.clienteSocket.getInetAddress().getHostAddress());
             achou = true;
         } else {
             if (!naoContemBaco(mac)) {
@@ -304,6 +357,9 @@ public class ComunicacaoClienteServer extends Thread {
     }
 
     private Boolean naoContemBaco(String mac) {
+        if (this.infoCliente == null) {
+            this.infoCliente = new ClientesConectados();
+        }
 
         infoCliente.setBancada("====");
         infoCliente.setClientesocket(this.clienteSocket);
@@ -315,6 +371,7 @@ public class ComunicacaoClienteServer extends Thread {
         infoCliente.setSetor("====");
         infoCliente.setTombo("====");
         infoCliente.setThreandCliente(this);
+        infoCliente.setIpAddress(this.clienteSocket.getInetAddress().getHostAddress());
 
         return true;
     }
@@ -333,7 +390,7 @@ public class ComunicacaoClienteServer extends Thread {
         //diferente de 1 para idicar que foi o servidor que mandou encerrar
         boolean removido = false;
         if (codigo == 1) {
-            while (!clienteSocket.isClosed()) {
+            while (clienteSocket != null && !clienteSocket.isClosed()) {
                 System.out.println("Cliente closed:" + clienteSocket.isClosed());
                 try {
                     out.flush();
@@ -348,20 +405,19 @@ public class ComunicacaoClienteServer extends Thread {
                 }
             }
 
-            Instancias.getCarregarTableInstacia().tabelaConectados();
-
-            // Remove da lista usando o novo método thread-safe do ConcurrentHashMap
+            // Remove da lista apenas se este handler ainda for o ativo para o MAC
             if (infoCliente != null && infoCliente.getMacAddres() != null) {
-                
                 removido = Instancias.getControlebaseIntancia().removerClienteSeIgual(infoCliente.getMacAddres(), this);
-                
+
                 if (removido) {
                     Instancias.getCarregarTableInstacia().removerClienteConexaoTable(infoCliente.getMacAddres());
                 }
+            } else {
+                Instancias.getCarregarTableInstacia().tabelaConectados();
             }
 
         } else {
-            while (!clienteSocket.isClosed()) {
+            while (clienteSocket != null && !clienteSocket.isClosed()) {
                 System.out.println("Cliente closed:" + clienteSocket.isClosed());
                 try {
                     out.flush();
@@ -373,6 +429,7 @@ public class ComunicacaoClienteServer extends Thread {
                 } catch (Exception ex) {
                     System.out.println("Erro (Comunicação cliente)" + ex.getMessage());
                     desconectador = false;
+                    break;
                 }
             }
             Instancias.getCarregarTableInstacia().tabelaConectados();

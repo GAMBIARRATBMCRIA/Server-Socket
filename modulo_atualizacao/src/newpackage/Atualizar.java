@@ -53,15 +53,21 @@ public class Atualizar {
 
     public void apagar_atual() {
         File clienteatual = new File(System.getProperty("user.dir"), "Cliente.exe");
-        clienteatual.delete();
-
-        while (verificarArquivoCliente("Cliente.exe") != false) {
+        int tentativas = 0;
+        while (clienteatual.exists() && tentativas < 30) {
             clienteatual.delete();
+            tentativas++;
+            try { Thread.sleep(500); } catch (InterruptedException e) { break; }
+        }
+        if (clienteatual.exists()) {
+            System.out.println("[Atualizar] AVISO: Cliente.exe ainda existe após " + tentativas + " tentativas. Continuando mesmo assim.");
         }
     }
 
     void copiar_novo() {
-        String cmd = "robocopy " + System.getProperty("user.dir") + "\\atualizacao\\ " + System.getProperty("user.dir") + " /S /E /W:5 /mov";
+        String dir = System.getProperty("user.dir");
+        // Aspas duplas para suportar caminhos com espaços
+        String cmd = "robocopy \"" + dir + "\\atualizacao\\\" \"" + dir + "\" /S /E /W:2 /R:3 /MOV";
         executarCMD(cmd);
     }
 

@@ -10,20 +10,31 @@ public class ModuloSistema implements IModulo {
 
     @Override
     public boolean podeProcessar(String comando) {
-        return comando.contains("altcaminho:") || comando.contains("atualizar:") || comando.contains("desconectar:");
+        return comando.contains("altcaminho:") || comando.contains("atualizar:")
+                || comando.contains("desconectar:") || comando.startsWith("updateavailable:");
     }
 
     @Override
     public void executar(String comando, ArmazenarInstacias instancias, ArrayList<String> textoRecebido) {
+        if (comando.startsWith("updateavailable:")) {
+            String versaoAlvo = comando.substring("updateavailable:".length()).trim();
+            if (!versaoAlvo.equals(Global.config.versao_cliente)) {
+                System.out.println("[Update] Nova versão disponível: " + versaoAlvo
+                        + " (atual: " + Global.config.versao_cliente + "). Solicitando arquivos...");
+                enviarMensagem("updaterequest:" + versaoAlvo, instancias);
+            } else {
+                System.out.println("[Update] Versão já atualizada: " + versaoAlvo);
+            }
+            return;
+        }
         if (comando.contains("altcaminho:")) {
             String caminho = comando.replaceAll("altcaminho:", "");
             if (caminho.startsWith("//att//")) {
-                File diretorioAtualizacao = new File(System.getProperty("user.dir"), "atualizacao");
-                if (!diretorioAtualizacao.exists()) {
-                    diretorioAtualizacao.mkdirs();
+                String dirCliente = System.getProperty("user.dir");
+                if (!dirCliente.endsWith("\\")) {
+                    dirCliente = dirCliente + "\\";
                 }
-                caminho = diretorioAtualizacao.getAbsolutePath() + "\\";
-                instancias.setCamnhoGravacao(caminho);
+                instancias.setCamnhoGravacao(dirCliente);
                 enviarMensagem("caminho de armazenenamento alterado para:" + instancias.getCamnhoGravacao(), instancias);
             } else {
                 String diretorio = verifica_diretorio(caminho);
@@ -70,7 +81,7 @@ public class ModuloSistema implements IModulo {
 
     private boolean verificarArquivoCliente2() {
         File diretorioLocal = new File(System.getProperty("user.dir"));
-        File arquivoCliente2 = new File(diretorioLocal, "\\atualizacao\\Cliente.exe");
+        File arquivoCliente2 = new File(diretorioLocal, "Cliente.exe");
         return arquivoCliente2.exists();
     }
 

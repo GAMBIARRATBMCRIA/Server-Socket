@@ -17,6 +17,21 @@ import javax.swing.JOptionPane;
 public class ControleBase {
 
     private ArrayList<infomacaoMaquinas> BaseCadastradaInfoMaquinas;
+    private ControleAtualizacao controleAtualizacao = new ControleAtualizacao();
+
+    public static class ControleAtualizacao {
+        public String versaoAlvo = "";
+        public String pastaAtualizacoes = "";
+        public ArrayList<String> alvosMac = new ArrayList<>();
+
+        public boolean isElegivel(String mac) {
+            if (mac == null) return false;
+            for (String alvo : alvosMac) {
+                if (alvo.equalsIgnoreCase(mac.trim())) return true;
+            }
+            return false;
+        }
+    }
 
     /**
      * Mapa thread-safe: MAC → handler de comunicação do cliente. Garante que
@@ -30,11 +45,24 @@ public class ControleBase {
     }
 
     public Boolean importarDados() {
+        BaseCadastradaInfoMaquinas.clear();
         List maquinasLista = Servicos.Instancias.getExecucaoAtividadesInstacia().lerTxt(configs.configuracao.localBase);
+
+        // Detecta se o arquivo usa o formato com seções delimitadas
+        boolean temSecoes = false;
+        for (int i = 0; i < maquinasLista.size(); i++) {
+            if (maquinasLista.get(i).toString().startsWith("--INICIO-")) { temSecoes = true; break; }
+        }
+        // Sem seções: processa todas as linhas (compatibilidade com formato antigo)
+        boolean dentroSecaoMaquinas = !temSecoes;
 
         for (int i = 0; i < maquinasLista.size(); i++) {
             infomacaoMaquinas info = new infomacaoMaquinas();
             String maquinaLinha = maquinasLista.get(i).toString();
+
+            if (maquinaLinha.equalsIgnoreCase("--INICIO-BASE-MAQUINAS--")) { dentroSecaoMaquinas = true; continue; }
+            if (maquinaLinha.equalsIgnoreCase("--FIM-BASE-MAQUINAS--"))   { dentroSecaoMaquinas = false; continue; }
+            if (!dentroSecaoMaquinas || maquinaLinha.startsWith("--") || maquinaLinha.trim().isEmpty()) continue;
 
             if (!maquinaLinha.contains("#")) {
                 String barras = "";
@@ -69,7 +97,53 @@ public class ControleBase {
                 BaseCadastradaInfoMaquinas.add(info);
             }
         }
+
+        lerControleAtualizacao(maquinasLista);
         return true;
+    }
+
+    private void lerControleAtualizacao(List linhas) {
+        controleAtualizacao = new ControleAtualizacao();
+        boolean dentroSecao = false;
+        for (int i = 0; i < linhas.size(); i++) {
+            String linha = linhas.get(i).toString();
+            if (linha.equalsIgnoreCase("--INICIO-CONTROLE-ATALIZACAO--")) { dentroSecao = true; continue; }
+            if (linha.equalsIgnoreCase("--FIM-CONTROLE-ATALIZACAO--"))    { break; }
+            if (!dentroSecao || linha.trim().isEmpty()) continue;
+
+            if (linha.startsWith("versao_alvo=")) {
+                controleAtualizacao.versaoAlvo = linha.substring("versao_alvo=".length()).trim();
+            } else if (linha.startsWith("pasta_atualizacoes=")) {
+                controleAtualizacao.pastaAtualizacoes = linha.substring("pasta_atualizacoes=".length()).trim();
+            } else if (linha.startsWith("alvos_mac=")) {
+                String valor = linha.substring("alvos_mac=".length()).trim();
+                // Remove delimitadores | externos: |MAC1,MAC2| -> MAC1,MAC2
+                if (valor.startsWith("|")) valor = valor.substring(1);
+                if (valor.endsWith("|"))   valor = valor.substring(0, valor.length() - 1);
+                if (!valor.isEmpty()) {
+                    for (String mac : valor.split(",")) {
+                        String m = mac.trim().toUpperCase();
+                        if (!m.isEmpty()) controleAtualizacao.alvosMac.add(m);
+                    }
+                }
+            }
+        }
+        System.out.println("[ControleBase] Política de atualização carregada: versao_alvo="
+                + controleAtualizacao.versaoAlvo + ", alvos=" + controleAtualizacao.alvosMac.size() + " MACs");
+    }
+
+    public ControleAtualizacao getControleAtualizacao() {
+        return controleAtualizacao;
+    }
+
+    public boolean isMacElegivelParaAtualizacao(String mac) {
+        return controleAtualizacao.alvosMac.isEmpty() || controleAtualizacao.isElegivel(mac);
+    }
+
+    public String getPastaAtualizacoes() {
+        return controleAtualizacao.pastaAtualizacoes.isEmpty()
+                ? "C:\\SINC_DRIVER\\Atualizacoes"
+                : controleAtualizacao.pastaAtualizacoes;
     }
 
     public void cadastrar(String Mac, String bancada, String posicao, String tombo, String setor) {
@@ -157,6 +231,13 @@ public class ControleBase {
      */
     public boolean removerClienteSeIgual(String mac, ComunicacaoClienteServer handler) {
         return clientesConectadosMap.remove(mac.toUpperCase(), handler);
+    }
+
+    public boolean existeCliente(String mac) {
+        if (mac == null) {
+            return false;
+        }
+        return clientesConectadosMap.containsKey(mac.toUpperCase());
     }
 
     /**

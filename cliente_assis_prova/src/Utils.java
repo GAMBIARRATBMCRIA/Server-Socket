@@ -1,5 +1,4 @@
 
-
 import java.io.*;
 import java.net.Socket;
 import java.net.NetworkInterface;
@@ -11,11 +10,13 @@ import java.security.MessageDigest;
 import java.util.*;
 
 /**
- * Funções utilitárias do cliente: SHA-256, MAC address e listagem recursiva de arquivos com metadados.
+ * Funções utilitárias do cliente: SHA-256, MAC address e listagem recursiva de
+ * arquivos com metadados.
  */
 public class Utils {
 
     public static class InfoArquivoLocal {
+
         public final Path caminhoAbsoluto;
         public final long tamanho;
         public final long lastModified;
@@ -28,10 +29,12 @@ public class Utils {
     }
 
     /**
-     * Calcula o hash SHA-256 de um arquivo e retorna em formato hexadecimal minúsculo.
+     * Calcula o hash SHA-256 de um arquivo e retorna em formato hexadecimal
+     * minúsculo.
      *
      * @param arquivo caminho do arquivo
-     * @return string hex do hash, ou {@code null} se o arquivo estiver inacessível/bloqueado
+     * @return string hex do hash, ou {@code null} se o arquivo estiver
+     * inacessível/bloqueado
      */
     public static String calcularSha256(Path arquivo) {
         if (arquivo == null || isOculto(arquivo) || !isLegivel(arquivo)) {
@@ -53,13 +56,6 @@ public class Utils {
         }
     }
 
-    /**
-     * Obtém o endereço MAC utilizando o mesmo método do ClienteSemMaven:
-     * recupera o IP local vinculado ao socket conectado e extrai o MAC da interface real.
-     *
-     * @param socket socket ativo conectado ao servidor
-     * @return string do MAC address formatado com hifens (AA-BB-CC-DD-EE-FF)
-     */
     public static String getMacAddress(Socket socket) {
         String macAddress = "";
         try {
@@ -92,15 +88,14 @@ public class Utils {
         return getMacAddressFallback();
     }
 
-    /**
-     * Fallback para obter o MAC quando o socket ainda não foi conectado.
-     */
     public static String getMacAddressFallback() {
         try {
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
             while (interfaces != null && interfaces.hasMoreElements()) {
                 NetworkInterface nif = interfaces.nextElement();
-                if (!nif.isUp() || nif.isLoopback() || nif.isVirtual()) continue;
+                if (!nif.isUp() || nif.isLoopback() || nif.isVirtual()) {
+                    continue;
+                }
                 byte[] mac = nif.getHardwareAddress();
                 if (mac != null && mac.length == 6) {
                     StringBuilder sb = new StringBuilder();
@@ -115,18 +110,6 @@ public class Utils {
         }
         return "00-00-00-00-00-00";
     }
-
-    public static String getMacAddress() {
-        return getMacAddressFallback();
-    }
-
-    /**
-     * Verifica de forma segura se um caminho (arquivo ou diretório) é oculto ou de sistema.
-     * Trata erros de permissão considerando o item como oculto/inacessível.
-     *
-     * @param path caminho a ser verificado
-     * @return true se for oculto, de sistema ou inacessível
-     */
     public static boolean isOculto(Path path) {
         if (path == null) {
             return false;
@@ -162,12 +145,6 @@ public class Utils {
         return false;
     }
 
-    /**
-     * Verifica de forma segura se o arquivo ou diretório possui permissão de leitura.
-     *
-     * @param path caminho a ser verificado
-     * @return true se tiver permissão de leitura
-     */
     public static boolean isLegivel(Path path) {
         if (path == null) {
             return false;
@@ -185,13 +162,6 @@ public class Utils {
         }
     }
 
-    /**
-     * Lista recursivamente todos os arquivos válidos com seus metadados (tamanho e mtime),
-     * ignorando arquivos/pastas ocultos, de sistema, sem permissão de acesso e temporários (.tmp).
-     *
-     * @param raiz diretório raiz
-     * @return lista de itens com caminho absoluto, tamanho e timestamp
-     */
     public static List<InfoArquivoLocal> listarArquivosComMetadados(Path raiz) {
         List<InfoArquivoLocal> resultado = new ArrayList<>();
         if (raiz == null || !Files.exists(raiz)) {
@@ -233,15 +203,10 @@ public class Utils {
         return resultado;
     }
 
-    /**
-     * Converte um caminho absoluto para relativo à pasta raiz, usando '/' como separador.
-     *
-     * @param raiz     diretório base
-     * @param arquivo  arquivo cujo caminho relativo se quer
-     * @return string com caminho relativo separado por '/'
-     */
     public static String caminhoRelativo(Path raiz, Path arquivo) {
-        if (raiz == null || arquivo == null) return "";
+        if (raiz == null || arquivo == null) {
+            return "";
+        }
         try {
             Path raizNorm = raiz.toAbsolutePath().normalize();
             Path arqNorm = arquivo.toAbsolutePath().normalize();
@@ -251,7 +216,9 @@ public class Utils {
             String a = arquivo.toAbsolutePath().toString().replace(File.separatorChar, '/');
             if (a.toLowerCase().startsWith(r.toLowerCase())) {
                 String sub = a.substring(r.length());
-                if (sub.startsWith("/")) sub = sub.substring(1);
+                if (sub.startsWith("/")) {
+                    sub = sub.substring(1);
+                }
                 return sub;
             }
             return arquivo.getFileName() != null ? arquivo.getFileName().toString() : "";
@@ -259,12 +226,14 @@ public class Utils {
     }
 
     // -------------------------------------------------------------------------
-
     private static String bytesParaHex(byte[] bytes) {
         StringBuilder sb = new StringBuilder(bytes.length * 2);
-        for (byte b : bytes) sb.append(String.format("%02x", b));
+        for (byte b : bytes) {
+            sb.append(String.format("%02x", b));
+        }
         return sb.toString();
     }
 
-    private Utils() {}
+    private Utils() {
+    }
 }

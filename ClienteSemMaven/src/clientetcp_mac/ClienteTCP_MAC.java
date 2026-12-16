@@ -108,9 +108,11 @@ public class ClienteTCP_MAC {
 
         if (inicializar) {
             InstanciasGlobais.setBandejaSistema(new bandejaSistema());
-            //System.out.println("atribuindo bandeja");;
             InstanciasGlobais.getBandejaSistema().abriBandeja();
-            //System.out.println("==============================================================");
+
+            // Verifica IP — aplica último IP salvo se DHCP falhou
+            config.verificarEAplicarRede();
+
             cli.ipServer = config.enderecoSevidor;
             cli.conecta();
 
@@ -160,6 +162,13 @@ public class ClienteTCP_MAC {
                 // Passo 2: estabelecer socket TCP
                 socket = new Socket(ipServer, config.portaServidor);
                 socket.setSoTimeout(60000); // 60s de timeout para detectar sockets mortos
+
+                // Salva o IP real que o socket usou para evitar guardar IP de outra interface
+                String ipLocal = socket.getLocalAddress().getHostAddress();
+                if (ipLocal != null && !ipLocal.isEmpty() && !ipLocal.equals("0.0.0.0")) {
+                    config.ip_address = ipLocal;
+                    config.salvarConfig();
+                }
                 // NÃO atualiza bandeja aqui — aguarda autenticação
 
                 in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
@@ -167,6 +176,7 @@ public class ClienteTCP_MAC {
 
                 // Passo 3: validar e autenticar MAC
                 String mac = validar();
+                
                 if (mac == null || mac.isEmpty()) {
                     System.out.println("Erro: MAC address não pôde ser obtido.");
                     out.println("Erro:mac");

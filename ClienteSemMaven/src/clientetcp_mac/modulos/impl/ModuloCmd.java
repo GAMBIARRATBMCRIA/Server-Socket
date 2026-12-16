@@ -8,6 +8,17 @@ import java.util.ArrayList;
 
 public class ModuloCmd implements IModulo {
 
+    private static long obterPid(Process processo) {
+        try {
+            // Java 8 no Windows: ProcessImpl expõe o campo "pid" a partir do JDK 8u92+
+            java.lang.reflect.Field f = processo.getClass().getDeclaredField("pid");
+            f.setAccessible(true);
+            return f.getLong(processo);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     @Override
     public boolean podeProcessar(String comando) {
         return comando.contains("cmd:") || comando.startsWith("cmds:");
@@ -27,6 +38,10 @@ public class ModuloCmd implements IModulo {
             ProcessBuilder builder = new ProcessBuilder("cmd.exe", "/c", comando);
             builder.redirectErrorStream(true);
             Process processo = builder.start();
+
+            String confirmacao = "Comando executado com sucesso: \"" + comando + "\" | PID " + obterPid(processo);
+            System.out.println(confirmacao);
+            instancias.getOut().println(confirmacao);
 
             BufferedReader reader = new BufferedReader(new InputStreamReader(processo.getInputStream()));
             String linha;
@@ -57,6 +72,10 @@ public class ModuloCmd implements IModulo {
                     ProcessBuilder builder = new ProcessBuilder("cmd.exe", "/c", comando);
                     builder.redirectErrorStream(true);
                     Process processo = builder.start();
+
+                    String confirmacao = "Comando executado com sucesso: \"" + comando + "\" | PID " + obterPid(processo);
+                    System.out.println(confirmacao);
+                    instancias.getOut().println(confirmacao);
 
                     BufferedReader reader = new BufferedReader(new InputStreamReader(processo.getInputStream()));
                     String linha;

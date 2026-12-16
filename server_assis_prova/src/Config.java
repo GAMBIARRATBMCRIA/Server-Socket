@@ -1,5 +1,4 @@
 
-
 /**
  * Constantes de configuração do servidor de sincronização.
  * Altere aqui para ajustar portas, caminhos e limites.
@@ -12,11 +11,20 @@ public class Config {
     /** Porta UDP para descoberta automática do servidor na rede local */
     public static final int PORTA_UDP_DESCOBERTA = 8889;
 
-    /** Pasta raiz onde os arquivos sincronizados são armazenados */
-    public static final String PASTA_ARMAZENAMENTO = "D:\\teste";
+    /** Pasta raiz onde os arquivos sincronizados são armazenados (configurável pela UI) */
+    public static String PASTA_ARMAZENAMENTO = "D:\\PROVAS";
 
-    /** Arquivo de texto que persiste o registro de sincronizações realizadas */
-    public static final String ARQUIVO_REGISTRO = "D:\\teste\\sinc_registro.txt";
+    /**
+     * Arquivo de texto que persiste o registro de sincronizações realizadas.
+     * Derivado automaticamente de PASTA_ARMAZENAMENTO ao iniciar o servidor.
+     */
+    public static String ARQUIVO_REGISTRO = "D:\\PROVAS\\sinc_registro.txt";
+
+    /**
+     * Caminho do arquivo base.txt compartilhado em disco com o cadastro físico das
+     * máquinas (configurável pela UI).
+     */
+    public static String CAMINHO_BASE_TXT = "C:\\Users\\LAB_01\\Documents\\base.txt";
 
     /**
      * Tamanho máximo permitido por arquivo, em bytes.

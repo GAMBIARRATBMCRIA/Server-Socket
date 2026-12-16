@@ -120,7 +120,9 @@ public class Conexao {
 
         // Limpa o painel de clientes conectados na UI
         try {
-            Iniciar.clientesConectados.tablePanneDialogCliente.removeAll();
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                Iniciar.clientesConectados.tablePanneDialogCliente.removeAll();
+            });
         } catch (Exception ex) {
             System.out.println("Erro ao limpar painel: " + ex.getMessage());
         }

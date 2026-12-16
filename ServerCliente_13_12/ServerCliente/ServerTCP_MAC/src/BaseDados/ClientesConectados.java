@@ -37,6 +37,10 @@ public class ClientesConectados extends infomacaoMaquinas {
     public ClientesConectados() {
         painelVideo = new PainelVideoIndividual();
         transmissaoAtiva = false;
+        textoArea = new JTextArea();
+        barraProgresso = new JProgressBar(0, 100);
+        receberComando = true;
+        statusCliente = "";
     }
     
     public Socket getClientesocket() {

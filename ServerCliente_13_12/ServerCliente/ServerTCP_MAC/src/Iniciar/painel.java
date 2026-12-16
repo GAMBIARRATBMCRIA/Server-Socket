@@ -115,6 +115,7 @@ public class painel extends javax.swing.JPanel {
         jButton16 = new javax.swing.JButton();
         jComboBox1 = new javax.swing.JComboBox<>();
         jButton25 = new javax.swing.JButton();
+        jButton27 = new javax.swing.JButton();
         jPanel3 = new javax.swing.JPanel();
         jScrollPane2 = new javax.swing.JScrollPane();
         tableInterface = new javax.swing.JTable();
@@ -371,7 +372,7 @@ public class painel extends javax.swing.JPanel {
 
         jLabel17.setText("Posição");
 
-        setorCadastro.setText("Laboratório 01");
+        setorCadastro.setText("Laboratorio 01");
 
         bancadabox.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "B00", "B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09", "B10", "B11", "B12" }));
 
@@ -641,7 +642,7 @@ public class painel extends javax.swing.JPanel {
         labelConcAtivas.setOpaque(true);
 
         jButton15.setBackground(new java.awt.Color(0, 204, 102));
-        jButton15.setText("Atualizar Banco");
+        jButton15.setText("Atualizar Cliente");
         jButton15.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 jButton15ActionPerformed(evt);
@@ -671,6 +672,14 @@ public class painel extends javax.swing.JPanel {
             }
         });
 
+        jButton27.setBackground(new java.awt.Color(0, 204, 102));
+        jButton27.setText("Painel de Vídeos");
+        jButton27.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                jButton27ActionPerformed(evt);
+            }
+        });
+
         javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
         jPanel1.setLayout(jPanel1Layout);
         jPanel1Layout.setHorizontalGroup(
@@ -686,6 +695,8 @@ public class painel extends javax.swing.JPanel {
                 .addComponent(jButton16)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jButton25)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jButton27)
                 .addGap(10, 10, 10)
                 .addComponent(jComboBox1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
@@ -719,7 +730,8 @@ public class painel extends javax.swing.JPanel {
                         .addComponent(jButton15, javax.swing.GroupLayout.PREFERRED_SIZE, 31, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addComponent(jButton16, javax.swing.GroupLayout.PREFERRED_SIZE, 31, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addComponent(jComboBox1, javax.swing.GroupLayout.PREFERRED_SIZE, 32, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addComponent(jButton25, javax.swing.GroupLayout.PREFERRED_SIZE, 31, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                        .addComponent(jButton25, javax.swing.GroupLayout.PREFERRED_SIZE, 31, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addComponent(jButton27, javax.swing.GroupLayout.PREFERRED_SIZE, 31, javax.swing.GroupLayout.PREFERRED_SIZE)))
                 .addGap(15, 15, 15))
         );
 
@@ -891,10 +903,10 @@ public class painel extends javax.swing.JPanel {
         labelMaquina.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
         labelMaquina.setText("Máquina");
         labelMaquina.addInputMethodListener(new java.awt.event.InputMethodListener() {
+            public void caretPositionChanged(java.awt.event.InputMethodEvent evt) {
+            }
             public void inputMethodTextChanged(java.awt.event.InputMethodEvent evt) {
                 labelMaquinaInputMethodTextChanged(evt);
-            }
-            public void caretPositionChanged(java.awt.event.InputMethodEvent evt) {
             }
         });
 
@@ -1128,9 +1140,10 @@ public class painel extends javax.swing.JPanel {
     }//GEN-LAST:event_jButton13ActionPerformed
 
     private void jButton15ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton15ActionPerformed
-        Servicos.Instancias.getControlebaseIntancia().importarDados();
-        Servicos.Instancias.getControlebaseIntancia().atualizarListadeConectados();
-        Servicos.Instancias.getCarregarTableInstacia().tabelaConectados();
+//        Servicos.Instancias.getControlebaseIntancia().importarDados();
+//        Servicos.Instancias.getControlebaseIntancia().atualizarListadeConectados();
+//        Servicos.Instancias.getCarregarTableInstacia().tabelaConectados();
+        new ControleAtualizacao().setVisible(true);
     }//GEN-LAST:event_jButton15ActionPerformed
 
     private void tableInterfaceMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tableInterfaceMousePressed
@@ -1453,6 +1466,10 @@ public class painel extends javax.swing.JPanel {
     comandosServerCliente.SincronizarArquivos("");        // TODO add your handling code here:
     }//GEN-LAST:event_jButton26ActionPerformed
 
+    private void jButton27ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton27ActionPerformed
+        // TODO add your handling code here:
+    }//GEN-LAST:event_jButton27ActionPerformed
+
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JDialog OpcoesSecundarias;
@@ -1488,6 +1505,7 @@ public class painel extends javax.swing.JPanel {
     private javax.swing.JButton jButton24;
     private javax.swing.JButton jButton25;
     private javax.swing.JButton jButton26;
+    private javax.swing.JButton jButton27;
     private javax.swing.JButton jButton3;
     private javax.swing.JButton jButton4;
     private javax.swing.JButton jButton5;

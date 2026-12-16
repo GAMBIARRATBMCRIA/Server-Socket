@@ -15,6 +15,7 @@ import java.awt.Component;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import javax.swing.GroupLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JFileChooser;
@@ -24,6 +25,7 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 
@@ -42,47 +44,82 @@ public class ExecucaoAtividadesTela {
     }
 
     public synchronized static void adicionarTabPannerComunicacao(ClientesConectados infor) {
-        // Verifica se já existe uma aba para este MAC (caso de reconexão)
+        if (infor == null || infor.getMacAddres() == null) {
+            return;
+        }
+        final String macAlvo = infor.getMacAddres().toUpperCase();
+        final String tituloAba = infor.getBancada() + "_" + infor.getPosicao() + ":" + infor.getMacAddres();
+
+        // Verifica se já existe uma aba para este MAC (caso de reconexão ou atualização)
         int tabExistenteIndex = -1;
         for (int i = 0; i < Iniciar.clientesConectados.tablePanneDialogCliente.getTabCount(); i++) {
-            if (Iniciar.clientesConectados.tablePanneDialogCliente.getTitleAt(i).contains(infor.getMacAddres())) {
+            String titulo = Iniciar.clientesConectados.tablePanneDialogCliente.getTitleAt(i);
+            Component compTab = Iniciar.clientesConectados.tablePanneDialogCliente.getComponentAt(i);
+            String nomeComp = compTab != null ? compTab.getName() : null;
+            if ((titulo != null && titulo.toUpperCase().contains(macAlvo))
+                    || (nomeComp != null && nomeComp.equalsIgnoreCase(macAlvo))) {
                 tabExistenteIndex = i;
                 break;
             }
         }
 
         if (tabExistenteIndex >= 0) {
-            // RECONEXÃO: aba já existe — atualiza a JTextArea e JProgressBar dentro do painel
-            // para que o painel exiba as respostas da nova sessão.
+            // RECONEXÃO OU ATUALIZAÇÃO: aba já existe — atualiza título, labels, JTextArea e JProgressBar
+            Iniciar.clientesConectados.tablePanneDialogCliente.setTitleAt(tabExistenteIndex, tituloAba);
             Component comp = Iniciar.clientesConectados.tablePanneDialogCliente.getComponentAt(tabExistenteIndex);
             if (comp instanceof JPanel) {
                 JPanel painelExistente = (JPanel) comp;
-                // Percorre os componentes do painel procurando o JScrollPane (que contém a JTextArea)
+                painelExistente.setName(infor.getMacAddres());
                 for (Component c : painelExistente.getComponents()) {
                     if (c instanceof JScrollPane) {
                         JScrollPane scroll = (JScrollPane) c;
-                        // Substitui a viewport pela nova JTextArea da nova sessão
                         JTextArea novaArea = infor.getTextoArea();
+                        if (novaArea == null) {
+                            novaArea = new JTextArea();
+                            infor.setTextoArea(novaArea);
+                        }
                         novaArea.setEditable(false);
                         novaArea.setColumns(20);
                         novaArea.setRows(5);
                         novaArea.setBorder(javax.swing.BorderFactory.createTitledBorder("Respostas: " + infor.getMacAddres()));
-                        scroll.setViewportView(novaArea);
+                        if (scroll.getViewport().getView() != novaArea) {
+                            scroll.setViewportView(novaArea);
+                        }
                     } else if (c instanceof JProgressBar) {
-                        // Substitui a barra de progresso pela nova instância
                         JProgressBar novaBarraProgresso = infor.getBarraProgresso();
-                        novaBarraProgresso.setStringPainted(true);
-                        novaBarraProgresso.setForeground(Color.BLUE);
-                        novaBarraProgresso.setVisible(false);
-                        novaBarraProgresso.setValue(0);
-                        // Troca o componente dentro do painel
-                        painelExistente.remove(c);
-                        painelExistente.add(novaBarraProgresso);
-                        painelExistente.revalidate();
-                        painelExistente.repaint();
+                        if (novaBarraProgresso == null) {
+                            novaBarraProgresso = new JProgressBar(0, 100);
+                            infor.setBarraProgresso(novaBarraProgresso);
+                        }
+                        if (c != novaBarraProgresso) {
+                            novaBarraProgresso.setStringPainted(true);
+                            novaBarraProgresso.setForeground(Color.BLUE);
+                            novaBarraProgresso.setVisible(false);
+                            novaBarraProgresso.setValue(0);
+                            if (painelExistente.getLayout() instanceof GroupLayout) {
+                                ((GroupLayout) painelExistente.getLayout()).replace(c, novaBarraProgresso);
+                            } else {
+                                painelExistente.remove(c);
+                                painelExistente.add(novaBarraProgresso);
+                            }
+                        }
+                    } else if (c instanceof JLabel) {
+                        JLabel lbl = (JLabel) c;
+                        String txt = lbl.getText();
+                        if (txt != null) {
+                            if (txt.startsWith("MAC:")) {
+                                lbl.setText("MAC:" + infor.getMacAddres());
+                            } else if (txt.startsWith("Bancada:")) {
+                                lbl.setText("Bancada:" + infor.getBancada());
+                            } else if (txt.startsWith("Posição:")) {
+                                lbl.setText("Posição:" + infor.getPosicao());
+                            }
+                        }
                     }
                 }
-                System.out.println("[ExecucaoAtividadesTela] Aba atualizada para reconexão MAC: " + infor.getMacAddres());
+                painelExistente.revalidate();
+                painelExistente.repaint();
+                System.out.println("[ExecucaoAtividadesTela] Aba atualizada para MAC: " + infor.getMacAddres());
             }
             return;
         }
@@ -97,12 +134,20 @@ public class ExecucaoAtividadesTela {
         JPanel painelModelo = new JPanel();
 
         JProgressBar barraprogresso = infor.getBarraProgresso();
+        if (barraprogresso == null) {
+            barraprogresso = new JProgressBar(0, 100);
+            infor.setBarraProgresso(barraprogresso);
+        }
         barraprogresso.setStringPainted(true);
         barraprogresso.setForeground(Color.BLUE);
 
         painelModelo.setName(infor.getMacAddres());
 
         JTextArea textoAreaTablePanne = infor.getTextoArea();
+        if (textoAreaTablePanne == null) {
+            textoAreaTablePanne = new JTextArea();
+            infor.setTextoArea(textoAreaTablePanne);
+        }
 
         JScrollPane barraRolagem = new JScrollPane();
 
@@ -131,7 +176,10 @@ public class ExecucaoAtividadesTela {
         botaoLimpar.setText("Limpar");
         botaoLimpar.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
-                infor.getTextoArea().setText("");
+                Component view = barraRolagem.getViewport().getView();
+                if (view instanceof JTextArea) {
+                    ((JTextArea) view).setText("");
+                }
             }
         });
 
@@ -183,7 +231,7 @@ public class ExecucaoAtividadesTela {
         //tablePanneDialogCliente.addTab("MAC:", painelModelo);
         barraprogresso.setVisible(false);
         barraprogresso.setValue(0);
-        Iniciar.clientesConectados.tablePanneDialogCliente.add(infor.getBancada() + "_" + infor.getPosicao() + ":" + infor.getMacAddres(), painelModelo);
+        Iniciar.clientesConectados.tablePanneDialogCliente.add(tituloAba, painelModelo);
     }
 
     public synchronized static void adicionarTabPannerVideo(ClientesConectados infor) {
@@ -210,9 +258,14 @@ public class ExecucaoAtividadesTela {
     }
 
     public synchronized static Boolean verificarExistenciadeTab(String MAC) {
+        if (MAC == null) {
+            return false;
+        }
+        String macUpper = MAC.toUpperCase();
         Boolean tem = false;
         for (int i = 0; i < Iniciar.clientesConectados.tablePanneDialogCliente.getTabCount(); i++) {
-            if (Iniciar.clientesConectados.tablePanneDialogCliente.getTitleAt(i).contains(MAC)) {
+            String titulo = Iniciar.clientesConectados.tablePanneDialogCliente.getTitleAt(i);
+            if (titulo != null && titulo.toUpperCase().contains(macUpper)) {
                 tem = true;
                 break;
             }
@@ -233,47 +286,67 @@ public class ExecucaoAtividadesTela {
         return tem;
     }
 
-    public synchronized static void removerTabPanneVideo(String Mac) {
-        System.out.println("qtd:" + Iniciar.QuadroVideos.tabPainelvideos.getTabCount());
+    public static void removerTabPanneVideo(String Mac) {
+        if (Mac == null || Mac.trim().isEmpty()) {
+            return;
+        }
+        final String macNorm = Mac.toUpperCase();
+        Runnable acao = () -> {
+            System.out.println("qtd:" + Iniciar.QuadroVideos.tabPainelvideos.getTabCount());
 
-        for (int i = Iniciar.QuadroVideos.tabPainelvideos.getTabCount() - 1; i >= 0; i--) {
-            JPanel painelRemover;
-            Component component = Iniciar.QuadroVideos.tabPainelvideos.getComponentAt(i);
+            for (int i = Iniciar.QuadroVideos.tabPainelvideos.getTabCount() - 1; i >= 0; i--) {
+                Component component = Iniciar.QuadroVideos.tabPainelvideos.getComponentAt(i);
 
-            if (component instanceof JPanel) {
-                painelRemover = (JPanel) component;
+                if (component instanceof JPanel) {
+                    JPanel painelRemover = (JPanel) component;
+                    String tiulo = painelRemover.getName();
+                    System.out.println("mac remover:" + tiulo);
 
-                String tiulo = painelRemover.getName();
-                System.out.println("mac remover:"+tiulo);
-
-                if (tiulo.contains(Mac)) {
-                    Iniciar.QuadroVideos.tabPainelvideos.removeTabAt(i);
-                    //Instancias.getCarregarTableInstacia().tabelaConectados();
+                    if (tiulo != null && tiulo.toUpperCase().contains(macNorm)) {
+                        Iniciar.QuadroVideos.tabPainelvideos.removeTabAt(i);
+                    }
                 }
             }
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            acao.run();
+        } else {
+            SwingUtilities.invokeLater(acao);
         }
-
     }
 
-    public synchronized static void removerTabPanne(String Mac) {
-        System.out.println("qtd:" + Iniciar.clientesConectados.tablePanneDialogCliente.getTabCount());
+    public static void removerTabPanne(String Mac) {
+        if (Mac == null || Mac.trim().isEmpty()) {
+            return;
+        }
+        final String macNorm = Mac.toUpperCase();
+        Runnable acao = () -> {
+            // Se o cliente já reconectou antes da EDT processar a remoção, preserva a aba
+            if (Instancias.getControlebaseIntancia().existeCliente(macNorm)) {
+                return;
+            }
+            System.out.println("qtd:" + Iniciar.clientesConectados.tablePanneDialogCliente.getTabCount());
 
-        for (int i = Iniciar.clientesConectados.tablePanneDialogCliente.getTabCount() - 1; i >= 0; i--) {
-            JPanel painelRemover;
-            Component component = Iniciar.clientesConectados.tablePanneDialogCliente.getComponentAt(i);
+            for (int i = Iniciar.clientesConectados.tablePanneDialogCliente.getTabCount() - 1; i >= 0; i--) {
+                Component component = Iniciar.clientesConectados.tablePanneDialogCliente.getComponentAt(i);
+                String tituloAba = Iniciar.clientesConectados.tablePanneDialogCliente.getTitleAt(i);
 
-            if (component instanceof JPanel) {
-                painelRemover = (JPanel) component;
+                if (component instanceof JPanel) {
+                    JPanel painelRemover = (JPanel) component;
+                    String tiulo = painelRemover.getName();
 
-                String tiulo = painelRemover.getName();
-
-                if (tiulo.contains(Mac)) {
-                    Iniciar.clientesConectados.tablePanneDialogCliente.removeTabAt(i);
-                    //Instancias.getCarregarTableInstacia().tabelaConectados();
+                    if ((tiulo != null && tiulo.toUpperCase().contains(macNorm))
+                            || (tituloAba != null && tituloAba.toUpperCase().contains(macNorm))) {
+                        Iniciar.clientesConectados.tablePanneDialogCliente.removeTabAt(i);
+                    }
                 }
             }
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            acao.run();
+        } else {
+            SwingUtilities.invokeLater(acao);
         }
-
     }
 
     public static void importarListaComandos() {
